@@ -13,7 +13,7 @@ from twin import config
 from twin.dashboard.map_view import map_figure
 from twin.dashboard.status import COLORS, LABELS, Snapshot, runs, snapshot
 from twin.graph_visualizer import GraphVisualizer
-from twin.impact import DAMAGE, Effect, Impact, ImpactResult, Mode, analyze, modes_for
+from twin.impact import DAMAGE, ImpactResult, Mode, analyze, modes_for
 from twin.model import load_graph, tags
 from twin.store import TwinStore, run_db
 
@@ -103,18 +103,12 @@ def show_impact(result: ImpactResult) -> None:
         st.write("Nothing else is affected by the rules.")
 
 
-def from_dict(d: dict) -> ImpactResult:
-    return ImpactResult(d["start"], Mode(d["mode"]), d["firewall_holds"],
-                        [Impact(i["node"], Effect(i["effect"]), i["rule"], i["source"],
-                                i["detail"]) for i in d["impacts"]])
-
-
 def overview(snap: Snapshot) -> None:
     st.subheader("Suspected failures")
     if not snap.hypotheses:
         st.write("None.")
     for h in snap.hypotheses:
-        result = from_dict(h["impact"])
+        result = ImpactResult.from_dict(h["impact"])
         st.markdown(f"- **{h['node']}: {label(h['mode'])}** ({h['confidence']} confidence, "
                     f"since t={h['since_ts']:.0f} s). Evidence: {h['evidence']}. "
                     f"Affects {len(result.nodes(DAMAGE))} nodes, "
@@ -231,7 +225,7 @@ def impact_view(snap: Snapshot) -> None:
     for h in snap.hypotheses:
         with st.expander(f"{h['node']}: {label(h['mode'])} ({h['confidence']})", expanded=True):
             st.write(f"Evidence: {h['evidence']}")
-            show_impact(from_dict(h["impact"]))
+            show_impact(ImpactResult.from_dict(h["impact"]))
 
 
 @st.fragment(run_every=1 if auto else None)

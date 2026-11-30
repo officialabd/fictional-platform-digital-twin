@@ -74,6 +74,14 @@ LIQUID_IMBALANCE_M3H = 10.0  # inflow minus outflows, averaged over the window
 LEVEL_PCT_PER_MIN_PER_M3H = 1 / 23  # how fast the separator levels move per m3/h of imbalance
 WINDOW_S = 60
 
+# Advisor (local Ollama). Advisory only: it suggests actions from data/actions.csv.
+OLLAMA_URL = "http://localhost:11434"
+ADVISOR_MODEL = "qwen3.5:9b"
+ADVISOR_TIMEOUT_S = 180.0  # the first call also loads the model
+ADVISOR_TEMPERATURE = 0.0
+ADVISOR_SEED = 0  # with temperature 0, the same prompt gives the same answer
+ADVISOR_CONTEXT_TOKENS = 8192
+
 # Map (fictional locations)
 MAP_PLATFORM = (45.20, -48.40)
 MAP_ONSHORE = (47.10, -52.90)
