@@ -127,3 +127,20 @@ def test_runs_from_before_the_advisor_read_as_empty(tmp_path):
     old = TwinStore(tmp_path / "old.db", read_only=True)
     assert old.advice() == [] and old.decisions() == []
     old.close()
+
+
+def test_dashboard_snapshot_shows_advice_and_latest_decision(G, store, tmp_path):
+    from twin.dashboard.status import snapshot
+
+    recorder = Recorder(G, store, AdvisorWorker(None, G))
+    recorder.apply([hyp("hyp_open", "medium")], wall=1.0)
+    wait_for(recorder, store, 1)
+    store.commit()
+    path = tmp_path / "twin.db"
+    advice_id = store.advice()[0]["id"]
+    record_decision(path, advice_id, "S-PT201-1", "approved", "", 5.0)
+    record_decision(path, advice_id, "S-PT201-1", "rejected", "changed my mind", 6.0)
+    snap = snapshot(path, G, now=10.0)
+    hyp_id = snap.hypotheses[0]["id"]
+    assert snap.advice_for(hyp_id)["id"] == advice_id
+    assert snap.decided(advice_id)["S-PT201-1"]["decision"] == "rejected"

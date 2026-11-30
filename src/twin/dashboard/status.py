@@ -54,6 +54,8 @@ class Snapshot:
     hypotheses: list[dict]
     sim_ts: float | None
     node_status: dict[str, str] = field(default_factory=dict)
+    advice: list[dict] = field(default_factory=list)  # current advice, newest first
+    decisions: list[dict] = field(default_factory=list)  # oldest first
 
     @property
     def last_data_age(self) -> float | None:
@@ -72,12 +74,20 @@ class Snapshot:
     def tag_status(self, tag: str) -> str:
         return self.node_status.get(tag, "no_data")
 
+    def advice_for(self, hyp_id: int) -> dict | None:
+        return next((a for a in self.advice if a["hypothesis_id"] == hyp_id), None)
+
+    def decided(self, advice_id: int) -> dict[str, dict]:
+        """Latest decision per action of one advice."""
+        return {d["action_id"]: d for d in self.decisions if d["advice_id"] == advice_id}
+
 
 def snapshot(path: Path, G: nx.DiGraph, now: float | None = None) -> Snapshot:
     store = TwinStore(path, read_only=True)
     try:
         snap = Snapshot(now or time.time(), store.latest(), store.gaps(config.TICK_S),
-                        store.flags(), store.hypotheses(), store.max_ts())
+                        store.flags(), store.hypotheses(), store.max_ts(),
+                        advice=store.advice(), decisions=store.decisions())
     finally:
         store.close()
     snap.node_status = node_status(G, snap)

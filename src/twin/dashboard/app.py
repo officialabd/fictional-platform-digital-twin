@@ -4,6 +4,7 @@ Run: streamlit run src/twin/dashboard/app.py
 """
 
 import copy
+import time
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -15,7 +16,7 @@ from twin.dashboard.status import COLORS, LABELS, Snapshot, runs, snapshot
 from twin.graph_visualizer import GraphVisualizer
 from twin.impact import DAMAGE, ImpactResult, Mode, analyze, modes_for
 from twin.model import load_graph, tags
-from twin.store import TwinStore, run_db
+from twin.store import TwinStore, record_decision, run_db
 
 RING = {"damage": COLORS["alarm"], "reach": "#7b3fe4", "visibility": "#555b66"}
 
@@ -103,6 +104,41 @@ def show_impact(result: ImpactResult) -> None:
         st.write("Nothing else is affected by the rules.")
 
 
+def decide(advice_id: int, action_id: str, decision: str) -> None:
+    note = st.session_state.get(f"note_{advice_id}", "")
+    record_decision(run_db(run_id), advice_id, action_id, decision, note, time.time())
+
+
+def advisor_panel(snap: Snapshot, h: dict) -> None:
+    advice = snap.advice_for(h["id"])
+    if advice is None:
+        st.caption("Advisor is working on it...")
+        return
+    st.caption(f"Advisory only: nothing is sent to the platform. Written for "
+               f"{advice['confidence']} confidence"
+               + (f" by {advice['model']} in {advice['latency_s']:.0f} s"
+                  if advice["source"] == "llm" else "")
+               + (f", t={advice['ts']:.0f} s" if advice["ts"] is not None else ""))
+    if advice["source"] == "fallback":
+        st.warning(f"Standard actions from the catalog, no explanation. ({advice['error']})")
+    st.write(advice["summary"])
+    decided = snap.decided(advice["id"])
+    for k, a in enumerate(advice["actions"], 1):
+        text, ok, no = st.columns([8, 1, 1])
+        d = decided.get(a["id"])
+        state = " :green[approved]" if d and d["decision"] == "approved" else (
+            " :red[rejected]" if d else "")
+        text.markdown(f"**{k}. {a['text']}**{state}  \n{a['reason']} `{a['id']}`")
+        key = f"{advice['id']}_{a['id']}"
+        ok.button("Approve", key=f"ok_{key}", on_click=decide,
+                  args=(advice["id"], a["id"], "approved"))
+        no.button("Reject", key=f"no_{key}", on_click=decide,
+                  args=(advice["id"], a["id"], "rejected"))
+    for c in advice["caveats"]:
+        st.markdown(f"- :orange[Caution:] {c}")
+    st.text_input("Note saved with your next decision", key=f"note_{advice['id']}")
+
+
 def overview(snap: Snapshot) -> None:
     st.subheader("Suspected failures")
     if not snap.hypotheses:
@@ -113,6 +149,8 @@ def overview(snap: Snapshot) -> None:
                     f"since t={h['since_ts']:.0f} s). Evidence: {h['evidence']}. "
                     f"Affects {len(result.nodes(DAMAGE))} nodes, "
                     f"hides {len(result.visibility)} from view.")
+        with st.expander(f"Advisor: {h['node']} {label(h['mode'])}", expanded=True):
+            advisor_panel(snap, h)
     st.subheader("Active flags")
     if snap.flags:
         st.dataframe(pd.DataFrame([{
