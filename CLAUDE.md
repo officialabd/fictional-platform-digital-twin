@@ -16,7 +16,8 @@ Transport (decided): MQTT via a Mosquitto broker, paho-mqtt 2.x.
 - Topic per tag: platform/<TAG>. Payload: JSON {tag, ts, value}. ts is simulated seconds. A resend can duplicate, so the twin must ignore duplicates.
 Keep on purpose: PT201 feeds both DCS and SIS (Week 7 spoofing scenario). Instrument air below 4.5 barg sends every pneumatic valve to its fail position.
 
-Twin, six parts: data sync, graph model, monitoring, impact analysis, dashboard (Streamlit), advisor (LLM). All built except the advisor.
+Twin, six parts: data sync, graph model, monitoring, impact analysis, dashboard (Streamlit), advisor (LLM). All built.
+Advisor: local Ollama (qwen3.5:9b). Runs on each new hypothesis and when its confidence rises, in a background thread. It may only pick actions from data/actions.csv; unknown ids or tags fall back to the catalog. Approve/reject is only logged (decisions table, the one table the dashboard writes).
 scripts/run.py starts the twin and the simulator under one date-time run id. Each run writes runs/<run-id>/ (sim.db, truth.db, twin.db).
 
 # Hard rules
@@ -32,8 +33,8 @@ data/, src/simulator/, src/twin/, src/shared/, scripts/, runs/ and outputs/ (git
 
 # Open questions
 (Answered: which way damage spreads per edge type, see Rules 1 to 13 in src/twin/impact.py.)
-1. Impacts outside the graph, e.g. precautionary shutdown after loss of visibility.
-2. Which LLM for the advisor, and whether an external API is acceptable.
+(Answered: which LLM, local Ollama, no external API.)
+1. Impacts outside the graph, e.g. precautionary shutdown after loss of visibility. Partly handled as advice: catalog row S-SAT-4. Not part of impact analysis.
 
 # How to work with me
 - Concise, direct, no fluff. No em dashes.
