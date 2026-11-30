@@ -1,7 +1,8 @@
 """Asks the local LLM for advice and checks the answer.
 
-The LLM may only pick actions from the candidates it is given. Any answer that names an
-unknown action or a node not in the graph is thrown away, and the catalog fallback is used.
+The LLM may only pick actions from the candidates it is given. A picked action that is not a
+candidate is dropped (and logged); the rest of the answer is kept. An answer that names a node
+not in the graph, or has no valid action left, is thrown away and the catalog fallback is used.
 """
 
 import json
@@ -110,7 +111,9 @@ def user_message(context: dict) -> str:
     return json.dumps(context, indent=1, default=str)
 
 
-def parse(raw: str, actions: list[Action], G: nx.DiGraph) -> tuple[str, list[dict], list[str]]:
+def parse(raw: str, actions: list[Action],
+          G: nx.DiGraph) -> tuple[str, list[dict], list[str], list[str]]:
+    """summary, actions, caveats, and the ids dropped because they are not candidates."""
     try:
         data = json.loads(raw)
     except json.JSONDecodeError as e:
@@ -127,21 +130,24 @@ def parse(raw: str, actions: list[Action], G: nx.DiGraph) -> tuple[str, list[dic
     if not isinstance(caveats, list) or not all(isinstance(c, str) for c in caveats):
         raise AdviceError("caveats must be a list of text")
     by_id = {a.id: a for a in actions}
-    out, seen = [], set()
+    out, seen, dropped = [], set(), []
     for p in picks:
         if not isinstance(p, dict) or not isinstance(p.get("reason"), str):
             raise AdviceError("each action needs an id and a reason")
         if p.get("id") not in by_id:
-            raise AdviceError(f"unknown action id {p.get('id')!r}")
+            dropped.append(str(p.get("id")))  # never shown: the operator sees catalog rows only
+            continue
         if p["id"] in seen:
             continue  # a repeat adds nothing
         seen.add(p["id"])
         out.append({"id": p["id"], "text": by_id[p["id"]].text, "reason": p["reason"].strip()})
+    if not out:
+        raise AdviceError(f"no known action ids, dropped: {', '.join(dropped)}")
     text = " ".join([summary, *caveats, *(p["reason"] for p in out)])
     invented = unknown_names(text, G)
     if invented:
         raise AdviceError(f"names not in the graph: {', '.join(sorted(invented))}")
-    return summary.strip(), out, [c.strip() for c in caveats if c.strip()]
+    return summary.strip(), out, [c.strip() for c in caveats if c.strip()], dropped
 
 
 def fallback(actions: list[Action], why: str, hypothesis: dict) -> Advice:
@@ -165,8 +171,9 @@ def advise(client: Client | None, context: dict, actions: list[Action], G: nx.Di
     raw = ""
     try:
         raw = client.chat(SYSTEM, prompt, SCHEMA)
-        summary, picked, caveats = parse(raw, actions, G)
-        advice = Advice(summary, picked, caveats, source="llm")
+        summary, picked, caveats, dropped = parse(raw, actions, G)
+        error = f"dropped unknown action ids: {', '.join(dropped)}" if dropped else ""
+        advice = Advice(summary, picked, caveats, source="llm", error=error)
     except Exception as e:  # network, timeout, bad answer: the operator still gets something
         advice = fallback(actions, f"{type(e).__name__}: {e}", context["hypothesis"])
     advice.model, advice.raw, advice.prompt = client.model, raw, prompt

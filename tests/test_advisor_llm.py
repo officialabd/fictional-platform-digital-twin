@@ -60,9 +60,17 @@ def test_good_answer_keeps_the_llm_order(G, case):
     assert advice.actions[0]["text"].startswith("Get the true separator pressure")
 
 
-def test_unknown_action_id_falls_back(G, case):
+def test_unknown_action_id_is_dropped_and_the_rest_kept(G, case):
+    picks = [{"id": "G-ACT-4", "reason": "Close XV999."},  # invented, and its reason too
+             {"id": "S-PT201-2", "reason": "Check PT401."}]
+    advice = run(G, case, good(actions=picks))
+    assert advice.source == "llm" and [a["id"] for a in advice.actions] == ["S-PT201-2"]
+    assert advice.error == "dropped unknown action ids: G-ACT-4"
+
+
+def test_only_unknown_action_ids_fall_back(G, case):
     advice = run(G, case, good(actions=[{"id": "S-MADE-UP", "reason": "x"}]))
-    assert advice.source == "fallback" and "unknown action id" in advice.error
+    assert advice.source == "fallback" and "no known action ids" in advice.error
     assert advice.actions[0]["id"] == "S-PT201-1"  # catalog priority order
 
 

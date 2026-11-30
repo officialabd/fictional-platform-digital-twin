@@ -121,6 +121,8 @@ def advisor_panel(snap: Snapshot, h: dict) -> None:
                + (f", t={advice['ts']:.0f} s" if advice["ts"] is not None else ""))
     if advice["source"] == "fallback":
         st.warning(f"Standard actions from the catalog, no explanation. ({advice['error']})")
+    elif advice["error"]:
+        st.caption(f"Checked: {advice['error']} (not in the catalog, so not shown).")
     st.write(advice["summary"])
     decided = snap.decided(advice["id"])
     for k, a in enumerate(advice["actions"], 1):
