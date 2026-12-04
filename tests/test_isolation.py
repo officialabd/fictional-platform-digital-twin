@@ -7,9 +7,11 @@ import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 FORBIDDEN_IMPORTS = {
-    "simulator": {"twin"},
-    "twin": {"simulator"},
-    "shared": {"simulator", "twin"},
+    "simulator": {"twin", "validation"},
+    "twin": {"simulator", "validation"},
+    "shared": {"simulator", "twin", "validation"},
+    # Validation reads the run's files after it ends. It depends on neither program.
+    "validation": {"simulator", "twin"},
 }
 
 
