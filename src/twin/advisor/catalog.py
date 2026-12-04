@@ -93,3 +93,11 @@ class Catalog:
                           and self._matches_type(r, d["type"])), key=lambda r: r.priority)
         return [Action(r.id, r.priority, r.action.format(**fill), r.why.format(**fill),
                        bool(r.node)) for r in specific + generic]
+
+
+def lead_action(actions: list[Action]) -> Action | None:
+    """The agreed first step: the case's own priority 1 row. None when only generic rows match.
+    Candidates come specific first, in priority order, so it can only be the first one."""
+    if actions and actions[0].specific and actions[0].priority == 1:
+        return actions[0]
+    return None

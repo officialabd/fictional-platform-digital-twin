@@ -5,7 +5,7 @@ import json
 import pytest
 
 from twin.advisor import context
-from twin.advisor.catalog import Catalog
+from twin.advisor.catalog import Catalog, lead_action
 from twin.advisor.llm import advise
 from twin.impact import Mode, analyze
 from twin.model import load_graph
@@ -54,18 +54,49 @@ def run(G, case, answer):
 
 
 def test_good_answer_keeps_the_llm_order(G, case):
-    advice = run(G, case, good())
+    picks = [{"id": "S-PT201-1", "reason": "Neither loop nor trip will act."},
+             {"id": "S-PT201-4", "reason": "Shut down if unsure."},
+             {"id": "S-PT201-2", "reason": "PT401 disagrees with PT201."}]
+    advice = run(G, case, good(actions=picks))
     assert advice.source == "llm" and not advice.error
-    assert [a["id"] for a in advice.actions] == ["S-PT201-2", "S-PT201-1"]
-    assert advice.actions[0]["text"].startswith("Get the true separator pressure")
+    assert [a["id"] for a in advice.actions] == ["S-PT201-1", "S-PT201-4", "S-PT201-2"]
+    assert advice.actions[2]["text"].startswith("Get the true separator pressure")
+
+
+def test_lead_action_is_marked_in_the_prompt(G, case):
+    ctx, _ = case
+    marked = [a["id"] for a in ctx["candidate_actions"] if a.get("first")]
+    assert marked == ["S-PT201-1"]
+
+
+def test_lead_action_is_moved_first_and_keeps_the_llm_reason(G, case):
+    advice = run(G, case, good())  # S-PT201-2, then S-PT201-1
+    assert [a["id"] for a in advice.actions] == ["S-PT201-1", "S-PT201-2"]
+    assert advice.actions[0]["reason"] == "Neither loop nor trip will act."
+    assert advice.error == "moved S-PT201-1 first"
+
+
+def test_lead_action_is_added_with_the_catalog_reason_when_left_out(G, case):
+    _, actions = case
+    advice = run(G, case, good(actions=[{"id": "S-PT201-2", "reason": "Check PT401."}]))
+    assert [a["id"] for a in advice.actions] == ["S-PT201-1", "S-PT201-2"]
+    assert advice.actions[0]["reason"] == actions[0].why
+    assert advice.error == "added S-PT201-1 first"
+
+
+def test_no_lead_when_only_generic_actions_match(G):
+    actions = Catalog(G).candidates("TT201", Mode.WRONG_READINGS)  # no specific rows
+    assert actions and not any(a.specific for a in actions)
+    assert lead_action(actions) is None
 
 
 def test_unknown_action_id_is_dropped_and_the_rest_kept(G, case):
     picks = [{"id": "G-ACT-4", "reason": "Close XV999."},  # invented, and its reason too
              {"id": "S-PT201-2", "reason": "Check PT401."}]
     advice = run(G, case, good(actions=picks))
-    assert advice.source == "llm" and [a["id"] for a in advice.actions] == ["S-PT201-2"]
-    assert advice.error == "dropped unknown action ids: G-ACT-4"
+    assert advice.source == "llm"
+    assert [a["id"] for a in advice.actions] == ["S-PT201-1", "S-PT201-2"]
+    assert advice.error == "dropped unknown action ids: G-ACT-4; added S-PT201-1 first"
 
 
 def test_only_unknown_action_ids_fall_back(G, case):
