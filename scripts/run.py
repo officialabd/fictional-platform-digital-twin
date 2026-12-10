@@ -3,10 +3,12 @@
 Example: python scripts/run.py --scenario spoof_pt201 --speed 20 --duration 900
 
 Both programs run as separate processes and this script imports neither, so they stay apart.
-The twin is stopped a few seconds after the simulator ends. Results land in runs/<run-id>/.
+The twin is stopped once the simulator ends and the advisor has answered every suspected
+failure, or after --drain seconds, whichever comes first. Results land in runs/<run-id>/.
 """
 
 import argparse
+import sqlite3
 import subprocess
 import sys
 import time
@@ -15,7 +17,39 @@ from pathlib import Path
 
 RUNS_DIR = Path(__file__).resolve().parents[1] / "runs"
 READY_TIMEOUT_S = 15.0
-DRAIN_S = 3.0  # time for the twin to take in the last readings
+SETTLE_S = 3.0  # time for the twin to take in the last readings
+# Hypotheses whose newest advice is missing or was written for another confidence
+ADVICE_PENDING = """
+SELECT COUNT(*) FROM hypotheses h WHERE NOT EXISTS (
+    SELECT 1 FROM advice a WHERE a.hypothesis_id = h.id AND a.superseded = 0
+    AND a.confidence = h.confidence)
+"""
+
+
+def advice_pending(db: Path) -> int:
+    """Read with plain SQL, so this script still imports nothing from the twin."""
+    try:
+        con = sqlite3.connect(f"{db.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            return con.execute(ADVICE_PENDING).fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return 0  # a run without the advisor tables has nothing to wait for
+
+
+def drain(db: Path, limit_s: float) -> None:
+    time.sleep(SETTLE_S)
+    deadline = time.monotonic() + limit_s
+    pending = advice_pending(db)
+    if pending:
+        print(f"waiting up to {limit_s:.0f} s for advice on {pending} suspected failures",
+              flush=True)
+    while pending and time.monotonic() < deadline:
+        time.sleep(1.0)
+        pending = advice_pending(db)
+    if pending:
+        print(f"stopped with advice still pending for {pending}", flush=True)
 
 
 def wait_for_twin(twin: subprocess.Popen, db: Path) -> bool:
@@ -45,6 +79,9 @@ def main() -> None:
     parser.add_argument("--run-id", default=datetime.now().strftime("%Y%m%d-%H%M%S"))
     parser.add_argument("--broker-host", default="localhost")
     parser.add_argument("--broker-port", default="1883")
+    parser.add_argument("--drain", type=float, default=180.0,
+                        help="max seconds to wait for pending advice after the simulator ends")
+    parser.add_argument("--no-llm", action="store_true", help="catalog advice only, no LLM")
     args = parser.parse_args()
 
     broker = ["--broker-host", args.broker_host, "--broker-port", args.broker_port]
@@ -55,14 +92,17 @@ def main() -> None:
         sim += ["--seed", args.seed]
 
     print(f"run {args.run_id}", flush=True)
-    twin = subprocess.Popen([sys.executable, "-m", "twin.service", "--run-id", args.run_id,
-                             *broker])
+    twin_cmd = [sys.executable, "-m", "twin.service", "--run-id", args.run_id, *broker]
+    if args.no_llm:
+        twin_cmd.append("--no-llm")
+    twin = subprocess.Popen(twin_cmd)
     try:
-        if not wait_for_twin(twin, RUNS_DIR / args.run_id / "twin.db"):
+        db = RUNS_DIR / args.run_id / "twin.db"
+        if not wait_for_twin(twin, db):
             stop(twin)
             sys.exit("the twin did not start, see its message above")
         code = subprocess.run(sim).returncode
-        time.sleep(DRAIN_S)
+        drain(db, args.drain)
     except KeyboardInterrupt:
         code = 1  # Ctrl+C reaches both programs too, and each stops cleanly
     finally:

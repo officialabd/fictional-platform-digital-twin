@@ -115,6 +115,12 @@ class ImpactResult:
             "impacts": [asdict(i) | {"effect": str(i.effect)} for i in self.impacts],
         }
 
+    @classmethod
+    def from_dict(cls, d: dict) -> "ImpactResult":
+        return cls(d["start"], Mode(d["mode"]), d["firewall_holds"],
+                   [Impact(i["node"], Effect(i["effect"]), i["rule"], i["source"], i["detail"])
+                    for i in d["impacts"]])
+
 
 def analyze(G: nx.DiGraph, node: str, mode: Mode, firewall_holds: bool = True) -> ImpactResult:
     if node not in G:

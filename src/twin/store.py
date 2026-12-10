@@ -1,6 +1,7 @@
 """twin.db: everything the twin received and concluded. This is the twin log for Week 10.
 
-Only the twin service writes. The dashboard opens it read only.
+The twin service writes everything except the decisions table. The dashboard opens the file
+read only, and writes only the operator's approve or reject decisions (record_decision).
 """
 
 import json
@@ -28,7 +29,20 @@ CREATE TABLE IF NOT EXISTS hypotheses (
     confidence TEXT NOT NULL, impact TEXT NOT NULL,
     since_ts REAL, since_wall REAL NOT NULL, cleared_ts REAL, cleared_wall REAL
 );
+CREATE TABLE IF NOT EXISTS advice (
+    id INTEGER PRIMARY KEY, hypothesis_id INTEGER NOT NULL, confidence TEXT NOT NULL,
+    ts REAL, wall REAL NOT NULL, source TEXT NOT NULL, model TEXT NOT NULL,
+    summary TEXT NOT NULL, actions TEXT NOT NULL, caveats TEXT NOT NULL, error TEXT NOT NULL,
+    latency_s REAL NOT NULL, prompt TEXT NOT NULL, raw TEXT NOT NULL,
+    superseded INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS decisions (
+    id INTEGER PRIMARY KEY, advice_id INTEGER NOT NULL, action_id TEXT NOT NULL,
+    decision TEXT NOT NULL CHECK (decision IN ('approved', 'rejected')),
+    note TEXT NOT NULL, wall REAL NOT NULL
+);
 """
+DECISIONS = ("approved", "rejected")
 
 
 @dataclass(frozen=True)
@@ -139,3 +153,52 @@ class TwinStore:
         where = "WHERE cleared_wall IS NULL" if active_only else ""
         rows = self.db.execute(f"SELECT * FROM hypotheses {where} ORDER BY id DESC").fetchall()
         return [dict(r) | {"impact": json.loads(r["impact"])} for r in rows]
+
+    # Advice and decisions
+
+    def _has(self, table: str) -> bool:
+        """Runs from before the advisor have no advice tables."""
+        return self.db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                               (table,)).fetchone() is not None
+
+    def add_advice(self, hyp_id: int, confidence: str, ts, wall, advice: dict) -> int:
+        """advice has source, model, summary, actions, caveats, error, latency_s, prompt, raw.
+        Older advice for the same hypothesis is marked superseded."""
+        self.db.execute("UPDATE advice SET superseded = 1 WHERE hypothesis_id = ?", (hyp_id,))
+        cur = self.db.execute(
+            "INSERT INTO advice (hypothesis_id, confidence, ts, wall, source, model, summary, "
+            "actions, caveats, error, latency_s, prompt, raw) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (hyp_id, confidence, ts, wall, advice["source"], advice["model"], advice["summary"],
+             json.dumps(advice["actions"]), json.dumps(advice["caveats"]), advice["error"],
+             advice["latency_s"], advice["prompt"], advice["raw"]))
+        return cur.lastrowid
+
+    def advice(self, current_only: bool = True) -> list[dict]:
+        if not self._has("advice"):
+            return []
+        where = "WHERE superseded = 0" if current_only else ""
+        rows = self.db.execute(f"SELECT * FROM advice {where} ORDER BY id DESC").fetchall()
+        return [dict(r) | {"actions": json.loads(r["actions"]),
+                           "caveats": json.loads(r["caveats"])} for r in rows]
+
+    def decisions(self) -> list[dict]:
+        """Every decision, oldest first. The latest one per (advice, action) counts."""
+        if not self._has("decisions"):
+            return []
+        return [dict(r) for r in self.db.execute("SELECT * FROM decisions ORDER BY id")]
+
+
+def record_decision(path: Path, advice_id: int, action_id: str, decision: str, note: str,
+                    wall: float) -> None:
+    """The one write the dashboard makes: an operator approves or rejects a suggested action.
+    It is only logged. Nothing is sent to the platform."""
+    if decision not in DECISIONS:
+        raise ValueError(f"decision must be one of {DECISIONS}")
+    db = sqlite3.connect(path, timeout=5)
+    try:
+        db.execute("INSERT INTO decisions (advice_id, action_id, decision, note, wall) "
+                   "VALUES (?, ?, ?, ?, ?)", (advice_id, action_id, decision, note, wall))
+        db.commit()
+    finally:
+        db.close()

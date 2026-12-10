@@ -1,0 +1,39 @@
+id,node,node_type,mode,priority,action,why
+G-SEN-1,,sensor,wrong_readings,1,Treat {node} as untrusted and confirm {equipment} conditions with a local gauge or a field check.,A wrong reading misleads operators and any loop or trip that uses it.
+G-SEN-2,,sensor,wrong_readings,2,"If {node} feeds a control loop, switch that loop to manual and hold its valve at the last good position.",A controller acting on a wrong reading moves its valve the wrong way.
+G-SEN-3,,sensor,wrong_readings,3,Raise a maintenance request to check {node} and its wiring.,The cause may be a failed instrument rather than an attack.
+G-ACT-1,,actuator,lost_control,1,Confirm the field position of {node} with a local check.,The control system may show a position the valve is not really in.
+G-ACT-2,,actuator,lost_control,2,"Control {equipment} by another means: switch the loop to manual from the HMI, or reduce inflow with the production choke HV101.",Without {node} the variable it controls will drift.
+G-ACT-3,,actuator,lost_control,3,"If {equipment} keeps moving toward a trip limit, start a controlled shutdown before the SIS trips it.",A planned shutdown is safer and faster to recover from than a trip.
+G-CTL-1,,controller,down,1,Treat every loop run by {node} as frozen at its last output and send an operator to watch its valves and local gauges.,A controller that is down cannot correct anything in its area.
+G-CTL-2,,controller,down,2,Confirm the SIS is healthy and its trips are armed.,The SIS is now the only automatic protection in this area.
+G-CTL-3,,controller,down,3,Check the engineering workstation and SCADA for signs of tampering before restarting {node}.,A controller that goes down can be the result of a cyber attack.
+G-CTL-4,,controller,down,4,"If {node} is not back quickly, start a controlled shutdown of its area.",Running uncontrolled for a long time raises the chance of a trip or damage.
+G-EQ-1,,equipment,stopped,1,"Check the SIS and DCS alarm logs to find why {node} stopped: a trip, power loss or a fault.",The right response depends on the cause.
+G-EQ-2,,equipment,stopped,2,Watch the vessels upstream of {node}.,With {node} stopped its inflow builds up upstream.
+G-EQ-3,,equipment,stopped,3,Do not restart {node} until the cause is found and cleared.,Restarting into an uncleared trip or fault can cause damage.
+G-UT-1,,utility,lost,1,Restore {node} as the top priority.,Every system that depends on {node} is affected.
+G-CYB-1,,cyber,down,1,Contact the platform and confirm whether {node} is really down or only its data path is.,From shore a lost node and a lost link look the same.
+S-PT201-1,PT201,,wrong_readings,1,"Do not trust PT201: it feeds both the pressure loop and the SIS pressure trip, so neither will act on a real pressure rise.","With PT201 fooled, only the mechanical PSV at 30 barg protects the separator."
+S-PT201-2,PT201,,wrong_readings,2,Get the true separator pressure from the local gauge and cross-check it against PT401 and FT201.,"Compressor suction pressure tracks separator pressure, so a mismatch shows which reading is wrong."
+S-PT201-3,PT201,,wrong_readings,3,Switch the separator pressure loop to manual and set PV201 to hold pressure on the local gauge.,The automatic loop is acting on a false value.
+S-PT201-4,PT201,,wrong_readings,4,"If the true pressure cannot be confirmed below 27 barg, start a manual shutdown from the SIS panel: close SDV101 and open BDV201.",The automatic pressure trip cannot be relied on while PT201 is wrong.
+S-IA-1,Instrument_Air,,lost,1,Restore instrument air above 4.5 barg: check the air compressors and their power supply.,Below 4.5 barg every pneumatic valve moves to its fail position.
+S-IA-2,Instrument_Air,,lost,2,"Confirm the platform reached a safe state: SDV101 closed, BDV201 open, flare flow FT701 high.",Fail positions shut in the inlet and blow the separator down to the flare.
+S-IA-3,Instrument_Air,,lost,3,Do not restart production until air is above 7 barg and every valve is reset.,Valves can move without warning while air pressure is unstable.
+S-SAT-1,Satellite_Link,,down,1,Contact the platform by backup voice communication and confirm its status.,The twin cannot see the platform while the link is down.
+S-SAT-2,Satellite_Link,,down,2,Treat every value in the twin as frozen at the time of the outage and do not act on it as live.,No new data is arriving.
+S-SAT-3,Satellite_Link,,down,3,"If the outage follows a cyber alert from Corporate IT, keep the link cut until IT confirms the threat is contained.",The satellite link is the only path from the corporate network to the platform.
+S-SAT-4,Satellite_Link,,down,4,"If the platform cannot be reached and the cause is unknown, agree a precautionary shutdown with the platform.",Running blind for a long time is a risk in itself.
+S-LV201-1,LV201,,lost_control,1,Check the oil level loop setpoint and mode on the HMI.,A setpoint far from 50% points to tampering.
+S-LV201-2,LV201,,lost_control,2,Restore the oil level setpoint to 50% and watch LT201 return to normal.,A high setpoint lets oil build up toward the overfill trip.
+S-LV201-3,LV201,,lost_control,3,End any active vendor remote session and lock the engineering workstation until the change is investigated.,Setpoint changes reach the controller through the engineering workstation.
+S-LV201-4,LV201,,lost_control,4,Watch LT201: at 90% the LSHH201 switch makes the SIS close SDV101.,Knowing the trip is coming avoids a surprise shutdown.
+S-DCSS-1,DCS_Separation,,down,1,"Station an operator at the separator: PV201, LV201, LV202 and HV101 are stuck at their last position.","DCS_Separation runs the separator, manifold and water treatment loops."
+S-DCSS-2,DCS_Separation,,down,2,"If separator pressure or level drifts, start a manual shutdown from the SIS panel rather than waiting for a trip.",The SIS still protects the separator but the choke cannot be used to reduce inflow.
+S-SIS-1,SIS,,down,1,"Treat the platform as having no automatic trips: only the mechanical PSV at 30 barg still protects the separator.","Every SIS trip (pressure, level, scrubber, gas, fire) depends on the SIS."
+S-SIS-2,SIS,,down,2,Start a controlled shutdown unless the SIS can be confirmed healthy from the platform.,Running without the safety system is not acceptable for long.
+S-COMP-1,Compressor,,stopped,1,Check LT301 and GD802 to see whether the SIS tripped the compressor.,High scrubber level or gas detection both trip the compressor.
+S-COMP-2,Compressor,,stopped,2,Reduce inflow with HV101 and confirm excess gas goes to the flare (FT701 rising).,With the compressor stopped gas backs up into the separator.
+S-PUMP-1,Export_Pumps,,stopped,1,"Check GD801, GD802, FD801 and power (JT901) to find why the pumps stopped.",Gas or fire trips the pumps; power loss stops the drive.
+S-PUMP-2,Export_Pumps,,stopped,2,Reduce inflow with HV101 and watch LT201.,With the pumps stopped oil builds up in the separator.

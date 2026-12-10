@@ -4,6 +4,7 @@ Run: streamlit run src/twin/dashboard/app.py
 """
 
 import copy
+import time
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -13,9 +14,9 @@ from twin import config
 from twin.dashboard.map_view import map_figure
 from twin.dashboard.status import COLORS, LABELS, Snapshot, runs, snapshot
 from twin.graph_visualizer import GraphVisualizer
-from twin.impact import DAMAGE, Effect, Impact, ImpactResult, Mode, analyze, modes_for
+from twin.impact import DAMAGE, ImpactResult, Mode, analyze, modes_for
 from twin.model import load_graph, tags
-from twin.store import TwinStore, run_db
+from twin.store import TwinStore, record_decision, run_db
 
 RING = {"damage": COLORS["alarm"], "reach": "#7b3fe4", "visibility": "#555b66"}
 
@@ -103,10 +104,41 @@ def show_impact(result: ImpactResult) -> None:
         st.write("Nothing else is affected by the rules.")
 
 
-def from_dict(d: dict) -> ImpactResult:
-    return ImpactResult(d["start"], Mode(d["mode"]), d["firewall_holds"],
-                        [Impact(i["node"], Effect(i["effect"]), i["rule"], i["source"],
-                                i["detail"]) for i in d["impacts"]])
+def decide(advice_id: int, action_id: str, decision: str) -> None:
+    note = st.session_state.get(f"note_{advice_id}", "")
+    record_decision(run_db(run_id), advice_id, action_id, decision, note, time.time())
+
+
+def advisor_panel(snap: Snapshot, h: dict) -> None:
+    advice = snap.advice_for(h["id"])
+    if advice is None:
+        st.caption("Advisor is working on it...")
+        return
+    st.caption(f"Advisory only: nothing is sent to the platform. Written for "
+               f"{advice['confidence']} confidence"
+               + (f" by {advice['model']} in {advice['latency_s']:.0f} s"
+                  if advice["source"] == "llm" else "")
+               + (f", t={advice['ts']:.0f} s" if advice["ts"] is not None else ""))
+    if advice["source"] == "fallback":
+        st.warning(f"Standard actions from the catalog, no explanation. ({advice['error']})")
+    elif advice["error"]:
+        st.caption(f"Checked: {advice['error']} (not in the catalog, so not shown).")
+    st.write(advice["summary"])
+    decided = snap.decided(advice["id"])
+    for k, a in enumerate(advice["actions"], 1):
+        text, ok, no = st.columns([8, 1, 1])
+        d = decided.get(a["id"])
+        state = " :green[approved]" if d and d["decision"] == "approved" else (
+            " :red[rejected]" if d else "")
+        text.markdown(f"**{k}. {a['text']}**{state}  \n{a['reason']} `{a['id']}`")
+        key = f"{advice['id']}_{a['id']}"
+        ok.button("Approve", key=f"ok_{key}", on_click=decide,
+                  args=(advice["id"], a["id"], "approved"))
+        no.button("Reject", key=f"no_{key}", on_click=decide,
+                  args=(advice["id"], a["id"], "rejected"))
+    for c in advice["caveats"]:
+        st.markdown(f"- :orange[Caution:] {c}")
+    st.text_input("Note saved with your next decision", key=f"note_{advice['id']}")
 
 
 def overview(snap: Snapshot) -> None:
@@ -114,11 +146,13 @@ def overview(snap: Snapshot) -> None:
     if not snap.hypotheses:
         st.write("None.")
     for h in snap.hypotheses:
-        result = from_dict(h["impact"])
+        result = ImpactResult.from_dict(h["impact"])
         st.markdown(f"- **{h['node']}: {label(h['mode'])}** ({h['confidence']} confidence, "
                     f"since t={h['since_ts']:.0f} s). Evidence: {h['evidence']}. "
                     f"Affects {len(result.nodes(DAMAGE))} nodes, "
                     f"hides {len(result.visibility)} from view.")
+        with st.expander(f"Advisor: {h['node']} {label(h['mode'])}", expanded=True):
+            advisor_panel(snap, h)
     st.subheader("Active flags")
     if snap.flags:
         st.dataframe(pd.DataFrame([{
@@ -231,7 +265,7 @@ def impact_view(snap: Snapshot) -> None:
     for h in snap.hypotheses:
         with st.expander(f"{h['node']}: {label(h['mode'])} ({h['confidence']})", expanded=True):
             st.write(f"Evidence: {h['evidence']}")
-            show_impact(from_dict(h["impact"]))
+            show_impact(ImpactResult.from_dict(h["impact"]))
 
 
 @st.fragment(run_every=1 if auto else None)

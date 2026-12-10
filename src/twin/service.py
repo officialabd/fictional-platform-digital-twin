@@ -12,12 +12,17 @@ the file before it starts the simulator.
 import argparse
 import logging
 import time
+from dataclasses import asdict
 
 import networkx as nx
 
+from twin.advisor import context
+from twin.advisor.catalog import Catalog
+from twin.advisor.llm import OllamaClient
+from twin.advisor.worker import AdvisorWorker, Request
 from twin.impact import analyze
 from twin.model import load_graph
-from twin.monitoring import Event, Monitor
+from twin.monitoring import CONFIDENCE, Event, Monitor
 from twin.store import TwinStore, run_db
 from twin.sync import Subscriber
 
@@ -29,13 +34,36 @@ SUBSCRIBE_TIMEOUT_S = 10.0
 
 
 class Recorder:
-    """Writes monitoring events to the store. A new hypothesis gets its impact analysis."""
+    """Writes monitoring events to the store. A new hypothesis gets its impact analysis, and
+    the advisor is asked about it. It is asked again only when the confidence goes up."""
 
-    def __init__(self, G: nx.DiGraph, store: TwinStore) -> None:
+    def __init__(self, G: nx.DiGraph, store: TwinStore,
+                 advisor: AdvisorWorker | None = None) -> None:
         self.G = G
         self.store = store
+        self.advisor = advisor
+        self.catalog = Catalog(G) if advisor else None
         self.flag_ids: dict[tuple[str, str], int] = {}
         self.hyp_ids: dict[tuple[str, str], int] = {}
+        self.hyp_state: dict[int, tuple[dict, str]] = {}  # id -> (impact, confidence)
+
+    def _ask(self, hyp_id: int, e: Event, wall: float) -> None:
+        impact, confidence = self.hyp_state[hyp_id]
+        actions = self.catalog.candidates(e.node, e.mode)
+        hyp = {"node": e.node, "mode": e.mode, "confidence": confidence, "evidence": e.evidence}
+        ctx = context.build(self.G, hyp, impact, self.store.flags(), self.store.latest(), wall,
+                            actions)
+        self.advisor.submit(Request(hyp_id, confidence, e.ts, ctx, actions))
+
+    def save_advice(self) -> None:
+        if self.advisor is None:
+            return
+        for r in self.advisor.results():
+            self.store.add_advice(r.request.hyp_id, r.request.confidence, r.request.ts, r.wall,
+                                  asdict(r.advice))
+            log.info("advice for hypothesis %s: %s (%.1f s)%s", r.request.hyp_id,
+                     r.advice.source, r.advice.latency_s,
+                     f", {r.advice.error}" if r.advice.error else "")
 
     def apply(self, events: list[Event], wall: float) -> None:
         for e in events:
@@ -50,15 +78,25 @@ class Recorder:
             elif e.kind == "hyp_open":
                 # The twin cannot know whether the firewall held, so it assumes it did
                 impact = analyze(self.G, e.node, e.mode, firewall_holds=True).to_dict()
-                self.hyp_ids[(e.node, e.mode)] = self.store.open_hypothesis(
+                hyp_id = self.store.open_hypothesis(
                     e.node, e.mode, e.evidence, e.confidence, impact, e.ts, wall)
+                self.hyp_ids[(e.node, e.mode)] = hyp_id
+                self.hyp_state[hyp_id] = (impact, e.confidence)
                 log.info("t=%s suspected %s %s (%s): %s", e.ts, e.node, e.mode, e.confidence,
                          e.evidence)
+                if self.advisor:
+                    self._ask(hyp_id, e, wall)
             elif e.kind == "hyp_update":
-                self.store.update_hypothesis(self.hyp_ids[(e.node, e.mode)], e.evidence,
-                                             e.confidence)
+                hyp_id = self.hyp_ids[(e.node, e.mode)]
+                self.store.update_hypothesis(hyp_id, e.evidence, e.confidence)
+                impact, old = self.hyp_state[hyp_id]
+                self.hyp_state[hyp_id] = (impact, e.confidence)
+                if self.advisor and CONFIDENCE[e.confidence] > CONFIDENCE[old]:
+                    self._ask(hyp_id, e, wall)
             elif e.kind == "hyp_close":
-                self.store.close_hypothesis(self.hyp_ids.pop((e.node, e.mode)), e.ts, wall)
+                hyp_id = self.hyp_ids.pop((e.node, e.mode))
+                self.store.close_hypothesis(hyp_id, e.ts, wall)
+                self.hyp_state.pop(hyp_id, None)
                 log.info("t=%s cleared %s %s", e.ts, e.node, e.mode)
 
 
@@ -75,6 +113,7 @@ def run(sub: Subscriber, store: TwinStore, monitor: Monitor, recorder: Recorder)
             events += monitor.wall_step(now)
             last_wall_step = now
         recorder.apply(events, now)
+        recorder.save_advice()
         store.commit()
         time.sleep(LOOP_S)
 
@@ -84,6 +123,8 @@ def main() -> None:
     parser.add_argument("--run-id", required=True, help="the same id the simulator run uses")
     parser.add_argument("--broker-host", default="localhost")
     parser.add_argument("--broker-port", type=int, default=1883)
+    parser.add_argument("--no-llm", action="store_true",
+                        help="advisor shows the catalog actions only, without asking the LLM")
     args = parser.parse_args()
 
     path = run_db(args.run_id)
@@ -97,13 +138,18 @@ def main() -> None:
         sub.close()
         raise SystemExit(f"no broker at {args.broker_host}:{args.broker_port}. "
                          "Is it running? docker compose up -d")
+    client = None if args.no_llm else OllamaClient()
+    if client is not None and (problem := client.available()):
+        log.warning("%s. Advice will fall back to the catalog until this is fixed.", problem)
+    advisor = AdvisorWorker(client, G)
     store = TwinStore(path)
     log.info("twin for run %s, writing %s", args.run_id, path)
     try:
-        run(sub, store, Monitor(G), Recorder(G, store))
+        run(sub, store, Monitor(G), Recorder(G, store, advisor))
     except KeyboardInterrupt:
         log.info("stopped")
     finally:
+        advisor.close()
         sub.close()
         store.commit()
         store.close()
