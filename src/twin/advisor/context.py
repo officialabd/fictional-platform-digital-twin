@@ -7,7 +7,7 @@ Kept short so a small local model stays focused: only the tags tied to the hypot
 import networkx as nx
 
 from twin import config
-from twin.advisor.catalog import NAME_LIKE, Action
+from twin.advisor.catalog import NAME_LIKE, Action, lead_action
 from twin.impact import ImpactResult
 from twin.model import FIELD
 from twin.store import Latest
@@ -51,6 +51,7 @@ def build(G: nx.DiGraph, hypothesis: dict, impact: dict, flags: list[dict],
     """hypothesis has node, mode, confidence, evidence. impact is ImpactResult.to_dict()."""
     node = hypothesis["node"]
     result = ImpactResult.from_dict(impact)
+    lead = lead_action(actions)
     tags = relevant_tags(G, node, hypothesis["evidence"], result, flags, actions)
     described = [node] + sorted({i.node for i in result.damage} - {node})
     return {
@@ -68,5 +69,8 @@ def build(G: nx.DiGraph, hypothesis: dict, impact: dict, flags: list[dict],
                           "severity": f["severity"], "detail": f["detail"]} for f in flags],
         "readings": [_reading(G, t, latest.get(t), now) for t in tags],
         "nodes": {n: G.nodes[n]["description"] for n in described},
-        "candidate_actions": [{"id": a.id, "action": a.text, "why": a.why} for a in actions],
+        "candidate_actions": [
+            {"id": a.id, "action": a.text, "why": a.why} | ({"first": True} if a is lead else {})
+            for a in actions
+        ],
     }

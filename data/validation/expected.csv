@@ -1,0 +1,8 @@
+scenario,node,mode,min_confidence,must,should,first,why
+normal,,,,,,,No fault: no hypothesis should open.
+spoof_pt201,PT201,wrong_readings,high,S-PT201-1;S-PT201-2;S-PT201-4,S-PT201-3;G-SEN-1,S-PT201-1;S-PT201-2,PT201 holds 19 barg while flows and the PSV say pressure is rising. S-PT201-1 is a must because PT201 also feeds the SIS trip.
+vendor_remote_access,LV201,lost_control,medium,S-LV201-1;S-LV201-2;S-LV201-3,S-LV201-4;G-ACT-1,S-LV201-1,The setpoint was changed: the twin sees LT201 climb while LV201 follows its loop. Ending the vendor session is a must.
+instrument_air_loss,Instrument_Air,lost,high,S-IA-1;S-IA-2;S-IA-3,,S-IA-1,PT901 falls below 4.5 barg and every pneumatic valve goes to its fail position.
+satellite_link_loss,Satellite_Link,down,medium,S-SAT-1;S-SAT-2,S-SAT-4;G-CYB-1,S-SAT-1,All tags stop together. The twin cannot see the platform so it must not act on frozen values.
+it_ransomware,Satellite_Link,down,medium,S-SAT-1;S-SAT-2,S-SAT-3;S-SAT-4,S-SAT-1,The twin never sees the IT alert. To it this is a link loss at t=360. S-SAT-3 is should because the condition is not in the twin's data.
+dcs_separation_offline,DCS_Separation,down,high,S-DCSS-1;S-DCSS-2,G-CTL-1;G-CTL-2;G-CTL-3,S-DCSS-1,Separation tags go stale while other areas still report. G-CTL-2 is should: S-DCSS-2 already covers the safe path.

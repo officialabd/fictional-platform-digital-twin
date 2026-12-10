@@ -67,7 +67,8 @@ def test_slow_llm_does_not_hold_up_the_service(G, store):
     gate.go.set()
     wait_for(recorder, store, 1)
     advice = store.advice()[0]
-    assert advice["source"] == "llm" and advice["actions"][0]["id"] == "S-PT201-2"
+    assert advice["source"] == "llm"
+    assert [a["id"] for a in advice["actions"]] == ["S-PT201-1", "S-PT201-2"]  # lead added
 
 
 def test_asks_again_only_when_confidence_rises(G, store):

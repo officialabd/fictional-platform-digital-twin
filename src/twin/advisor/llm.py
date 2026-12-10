@@ -15,7 +15,7 @@ from typing import Protocol
 import networkx as nx
 
 from twin import config
-from twin.advisor.catalog import Action, unknown_names
+from twin.advisor.catalog import Action, lead_action, unknown_names
 
 SYSTEM = """You are an advisor for the operators of an offshore oil and gas platform.
 A digital twin onshore has detected a suspected failure. Explain it and suggest what to do.
@@ -24,6 +24,8 @@ Rules:
 - You only advise. You cannot act. A human approves or rejects every action.
 - Pick actions only from candidate_actions, by id. Leave out any that do not fit this case,
   and leave out a general action that repeats a more specific one. Put the most urgent first.
+- A candidate marked "first": true is the agreed first step for this case. Always keep it, as
+  the first action.
 - For each action, give a short reason tied to this case: the readings, flags or damage given.
 - The hypothesis may be wrong. Word the summary as "if this hypothesis holds" and state the
   confidence. Readings can be wrong or stale: say so when it matters.
@@ -150,6 +152,19 @@ def parse(raw: str, actions: list[Action],
     return summary.strip(), out, [c.strip() for c in caveats if c.strip()], dropped
 
 
+def pin_lead(picked: list[dict], actions: list[Action]) -> str:
+    """Put the lead action first, adding it if the LLM left it out. Returns a note, or ""."""
+    lead = lead_action(actions)
+    if lead is None or picked[0]["id"] == lead.id:
+        return ""
+    for i, p in enumerate(picked):
+        if p["id"] == lead.id:
+            picked.insert(0, picked.pop(i))
+            return f"moved {lead.id} first"
+    picked.insert(0, {"id": lead.id, "text": lead.text, "reason": lead.why})
+    return f"added {lead.id} first"
+
+
 def fallback(actions: list[Action], why: str, hypothesis: dict) -> Advice:
     """The catalog rows in priority order, with their own reasons. Used when the LLM fails.
     hypothesis is the hypothesis part of the context."""
@@ -172,8 +187,9 @@ def advise(client: Client | None, context: dict, actions: list[Action], G: nx.Di
     try:
         raw = client.chat(SYSTEM, prompt, SCHEMA)
         summary, picked, caveats, dropped = parse(raw, actions, G)
-        error = f"dropped unknown action ids: {', '.join(dropped)}" if dropped else ""
-        advice = Advice(summary, picked, caveats, source="llm", error=error)
+        notes = [f"dropped unknown action ids: {', '.join(dropped)}"] if dropped else []
+        notes += [n for n in [pin_lead(picked, actions)] if n]
+        advice = Advice(summary, picked, caveats, source="llm", error="; ".join(notes))
     except Exception as e:  # network, timeout, bad answer: the operator still gets something
         advice = fallback(actions, f"{type(e).__name__}: {e}", context["hypothesis"])
     advice.model, advice.raw, advice.prompt = client.model, raw, prompt
