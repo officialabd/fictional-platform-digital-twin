@@ -60,3 +60,14 @@ def test_twin_only_reads_its_own_database():
 def test_launcher_runs_both_sides_without_importing_them():
     launcher = SRC.parent / "scripts" / "run.py"
     assert not imported_packages(launcher) & {"simulator", "twin", "shared"}
+
+
+def test_launcher_scenario_list_matches_the_simulator():
+    import importlib.util
+
+    from simulator.scenarios import SCENARIOS
+
+    spec = importlib.util.spec_from_file_location("run", SRC.parent / "scripts" / "run.py")
+    launcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(launcher)
+    assert sorted(launcher.SCENARIOS) == sorted(SCENARIOS)

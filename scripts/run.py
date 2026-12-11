@@ -18,6 +18,10 @@ from pathlib import Path
 RUNS_DIR = Path(__file__).resolve().parents[1] / "runs"
 READY_TIMEOUT_S = 15.0
 SETTLE_S = 3.0  # time for the twin to take in the last readings
+# A copy of the simulator's scenario names, so a typo fails before the twin starts.
+# tests/test_isolation.py checks it matches simulator/scenarios.py.
+SCENARIOS = ["normal", "spoof_pt201", "vendor_remote_access", "satellite_link_loss",
+             "it_ransomware"]
 # Hypotheses whose newest advice is missing or was written for another confidence
 ADVICE_PENDING = """
 SELECT COUNT(*) FROM hypotheses h WHERE NOT EXISTS (
@@ -72,7 +76,7 @@ def stop(process: subprocess.Popen) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the twin and the simulator together")
-    parser.add_argument("--scenario", default="normal")
+    parser.add_argument("--scenario", default="normal", choices=SCENARIOS)
     parser.add_argument("--speed", default="20", help="simulated seconds per second")
     parser.add_argument("--duration", default="900", help="simulated seconds")
     parser.add_argument("--seed", help="fix the sensor noise, to repeat a run exactly")
