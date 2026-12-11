@@ -109,11 +109,23 @@ def decide(advice_id: int, action_id: str, decision: str) -> None:
     record_decision(run_db(run_id), advice_id, action_id, decision, note, time.time())
 
 
+def show_newest(pin_key: str, advice_id: int) -> None:
+    st.session_state[pin_key] = advice_id
+
+
 def advisor_panel(snap: Snapshot, h: dict) -> None:
-    advice = snap.advice_for(h["id"])
+    pin_key = f"shown_advice_{run_id}_{h['id']}"
+    advice, newer = snap.shown_advice(h["id"], st.session_state.get(pin_key))
     if advice is None:
         st.caption("Advisor is working on it...")
         return
+    st.session_state[pin_key] = advice["id"]
+    if newer:
+        latest = snap.advice_for(h["id"])
+        st.info(f"Newer advice is ready, written for {latest['confidence']} confidence. "
+                "This list stays until you switch.")
+        st.button("Show newer advice", key=f"newer_{pin_key}", on_click=show_newest,
+                  args=(pin_key, latest["id"]))
     st.caption(f"Advisory only: nothing is sent to the platform. Written for "
                f"{advice['confidence']} confidence"
                + (f" by {advice['model']} in {advice['latency_s']:.0f} s"
