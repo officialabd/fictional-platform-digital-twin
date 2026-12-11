@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENARIOS = ["normal", "spoof_pt201", "vendor_remote_access", "instrument_air_loss",
-             "satellite_link_loss", "it_ransomware", "dcs_separation_offline"]
+SCENARIOS = ["normal", "spoof_pt201", "vendor_remote_access", "satellite_link_loss",
+             "it_ransomware"]
 
 
 def main() -> None:

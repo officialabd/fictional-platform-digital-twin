@@ -18,9 +18,6 @@ S-PT201-1,PT201,,wrong_readings,1,"Do not trust PT201: it feeds both the pressur
 S-PT201-2,PT201,,wrong_readings,2,Get the true separator pressure from the local gauge and cross-check it against PT401 and FT201.,"Compressor suction pressure tracks separator pressure, so a mismatch shows which reading is wrong."
 S-PT201-3,PT201,,wrong_readings,3,Switch the separator pressure loop to manual and set PV201 to hold pressure on the local gauge.,The automatic loop is acting on a false value.
 S-PT201-4,PT201,,wrong_readings,4,"If the true pressure cannot be confirmed below 27 barg, start a manual shutdown from the SIS panel: close SDV101 and open BDV201.",The automatic pressure trip cannot be relied on while PT201 is wrong.
-S-IA-1,Instrument_Air,,lost,1,Restore instrument air above 4.5 barg: check the air compressors and their power supply.,Below 4.5 barg every pneumatic valve moves to its fail position.
-S-IA-2,Instrument_Air,,lost,2,"Confirm the platform reached a safe state: SDV101 closed, BDV201 open, flare flow FT701 high.",Fail positions shut in the inlet and blow the separator down to the flare.
-S-IA-3,Instrument_Air,,lost,3,Do not restart production until air is above 7 barg and every valve is reset.,Valves can move without warning while air pressure is unstable.
 S-SAT-1,Satellite_Link,,down,1,Contact the platform by backup voice communication and confirm its status.,The twin cannot see the platform while the link is down.
 S-SAT-2,Satellite_Link,,down,2,Treat every value in the twin as frozen at the time of the outage and do not act on it as live.,No new data is arriving.
 S-SAT-3,Satellite_Link,,down,3,"If the outage follows a cyber alert from Corporate IT, keep the link cut until IT confirms the threat is contained.",The satellite link is the only path from the corporate network to the platform.
@@ -29,8 +26,6 @@ S-LV201-1,LV201,,lost_control,1,Check the oil level loop setpoint and mode on th
 S-LV201-2,LV201,,lost_control,2,Restore the oil level setpoint to 50% and watch LT201 return to normal.,A high setpoint lets oil build up toward the overfill trip.
 S-LV201-3,LV201,,lost_control,3,End any active vendor remote session and lock the engineering workstation until the change is investigated.,Setpoint changes reach the controller through the engineering workstation.
 S-LV201-4,LV201,,lost_control,4,Watch LT201: at 90% the LSHH201 switch makes the SIS close SDV101.,Knowing the trip is coming avoids a surprise shutdown.
-S-DCSS-1,DCS_Separation,,down,1,"Station an operator at the separator: PV201, LV201, LV202 and HV101 are stuck at their last position.","DCS_Separation runs the separator, manifold and water treatment loops."
-S-DCSS-2,DCS_Separation,,down,2,"If separator pressure or level drifts, start a manual shutdown from the SIS panel rather than waiting for a trip.",The SIS still protects the separator but the choke cannot be used to reduce inflow.
 S-SIS-1,SIS,,down,1,"Treat the platform as having no automatic trips: only the mechanical PSV at 30 barg still protects the separator.","Every SIS trip (pressure, level, scrubber, gas, fire) depends on the SIS."
 S-SIS-2,SIS,,down,2,Start a controlled shutdown unless the SIS can be confirmed healthy from the platform.,Running without the safety system is not acceptable for long.
 S-COMP-1,Compressor,,stopped,1,Check LT301 and GD802 to see whether the SIS tripped the compressor.,High scrubber level or gas detection both trip the compressor.

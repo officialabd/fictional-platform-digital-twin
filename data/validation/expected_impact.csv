@@ -9,24 +9,7 @@ spoof_pt201,Flare,process_impact,yes,Excess gas leaves through the PSV and blowd
 vendor_remote_access,Separator,process_impact,yes,Oil level is driven to the new setpoint.
 vendor_remote_access,Export_Pumps,process_impact,yes,Less oil reaches the pumps while LV201 holds back.
 vendor_remote_access,SIS,loss_of_protection,no,The SIS has its own switch (LSHH201). A changed DCS setpoint does not touch it.
-instrument_air_loss,SDV101,loss_of_control,yes,Fails closed.
-instrument_air_loss,PV201,loss_of_control,yes,Fails open.
-instrument_air_loss,LV201,loss_of_control,yes,Fails closed.
-instrument_air_loss,LV202,loss_of_control,yes,Fails closed.
-instrument_air_loss,BDV201,loss_of_control,yes,Fails open.
-instrument_air_loss,FV401,loss_of_control,yes,Fails open.
-instrument_air_loss,Manifold,process_impact,yes,SDV101 closed shuts off inflow.
-instrument_air_loss,Separator,process_impact,yes,Inlet shut and blowdown open.
-instrument_air_loss,Compressor,process_impact,yes,Anti surge valve fully open recycles gas.
-instrument_air_loss,Flare,process_impact,yes,Blowdown sends separator gas to the flare.
 satellite_link_loss,DCS_Separation,loss_of_view,yes,Rule V: no data path for any controller.
 satellite_link_loss,*,damage,no,A link to shore carries no control. The platform runs on.
 it_ransomware,DCS_Separation,loss_of_view,yes,Rule V: no data path for any controller.
 it_ransomware,*,damage,no,Cutting the link carries no control. The platform runs on.
-dcs_separation_offline,HV101,loss_of_control,yes,Commanded by DCS_Separation.
-dcs_separation_offline,PV201,loss_of_control,yes,Commanded by DCS_Separation.
-dcs_separation_offline,LV201,loss_of_control,yes,Commanded by DCS_Separation.
-dcs_separation_offline,LV202,loss_of_control,yes,Commanded by DCS_Separation.
-dcs_separation_offline,Separator,process_impact,yes,No loop holds pressure or levels.
-dcs_separation_offline,PT201,loss_of_view,yes,Its values no longer reach the operator.
-dcs_separation_offline,SIS,loss_of_protection,no,The SIS is a separate controller. The truth log shows LSHH201 tripping at t=703.

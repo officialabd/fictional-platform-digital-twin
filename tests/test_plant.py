@@ -63,7 +63,7 @@ def test_truth_keeps_the_real_value_while_the_tag_is_spoofed():
 
 
 def test_instrument_air_loss_sends_every_pneumatic_valve_to_its_fail_position():
-    plant = Plant(SCENARIOS["instrument_air_loss"], noise=False)
+    plant = Plant([Fault(FaultKind.AIR_LOSS, "Instrument_Air", 60)], noise=False)
     run(plant, 460)  # 60 s of normal operation, then 7.5 to 4.5 barg takes 6 minutes
     for valve in config.PNEUMATIC_VALVES:
         assert plant.state.positions[valve] == config.FAIL_POSITION_PCT[valve], valve
