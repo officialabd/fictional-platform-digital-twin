@@ -13,6 +13,4 @@ SCENARIOS: dict[str, list[Fault]] = {
     # A vendor session reaches the engineering workstation and raises the oil level setpoint.
     "vendor_remote_access": [Fault(FaultKind.TAMPER, "LV201", 60, value=88.0)],
     "satellite_link_loss": [Fault(FaultKind.LINK, "Satellite_Link", 60, end_s=660)],
-    "instrument_air_loss": [Fault(FaultKind.AIR_LOSS, "Instrument_Air", 60)],
-    "dcs_separation_offline": [Fault(FaultKind.OFFLINE, "DCS_Separation", 60)],
 }

@@ -145,3 +145,27 @@ def test_dashboard_snapshot_shows_advice_and_latest_decision(G, store, tmp_path)
     hyp_id = snap.hypotheses[0]["id"]
     assert snap.advice_for(hyp_id)["id"] == advice_id
     assert snap.decided(advice_id)["S-PT201-1"]["decision"] == "rejected"
+
+
+def test_dashboard_keeps_the_advice_being_read_until_the_operator_switches(G, store, tmp_path):
+    from twin.dashboard.status import snapshot
+
+    gate = Gate()
+    gate.go.set()
+    recorder = Recorder(G, store, AdvisorWorker(gate, G))
+    recorder.apply([hyp("hyp_open", "medium")], wall=1.0)
+    wait_for(recorder, store, 1)
+    store.commit()
+    path = tmp_path / "twin.db"
+    hyp_id = snapshot(path, G, now=10.0).hypotheses[0]["id"]
+    first, newer = snapshot(path, G, now=10.0).shown_advice(hyp_id, None)
+    assert not newer
+    recorder.apply([hyp("hyp_update", "high")], wall=3.0)
+    wait_for(recorder, store, 2)
+    store.commit()
+    snap = snapshot(path, G, now=20.0)
+    shown, newer = snap.shown_advice(hyp_id, first["id"])
+    assert shown["id"] == first["id"] and newer  # old list stays, notice shown
+    latest = snap.advice_for(hyp_id)
+    assert latest["confidence"] == "high"
+    assert snap.shown_advice(hyp_id, latest["id"]) == (latest, False)

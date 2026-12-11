@@ -54,7 +54,7 @@ class Snapshot:
     hypotheses: list[dict]
     sim_ts: float | None
     node_status: dict[str, str] = field(default_factory=dict)
-    advice: list[dict] = field(default_factory=list)  # current advice, newest first
+    advice: list[dict] = field(default_factory=list)  # all advice, newest first
     decisions: list[dict] = field(default_factory=list)  # oldest first
 
     @property
@@ -75,7 +75,19 @@ class Snapshot:
         return self.node_status.get(tag, "no_data")
 
     def advice_for(self, hyp_id: int) -> dict | None:
+        """The newest advice for one suspected failure."""
         return next((a for a in self.advice if a["hypothesis_id"] == hyp_id), None)
+
+    def shown_advice(self, hyp_id: int, pinned_id: int | None) -> tuple[dict | None, bool]:
+        """The advice to show and whether a newer one is waiting. The operator keeps the
+        advice they are reading (pinned_id) until they choose to see the newer one, so the
+        list and its buttons do not change under them."""
+        newest = self.advice_for(hyp_id)
+        pinned = next((a for a in self.advice if a["id"] == pinned_id
+                       and a["hypothesis_id"] == hyp_id), None)
+        if pinned is None or newest is None:
+            return newest, False
+        return pinned, pinned["id"] != newest["id"]
 
     def decided(self, advice_id: int) -> dict[str, dict]:
         """Latest decision per action of one advice."""
@@ -87,7 +99,7 @@ def snapshot(path: Path, G: nx.DiGraph, now: float | None = None) -> Snapshot:
     try:
         snap = Snapshot(now or time.time(), store.latest(), store.gaps(config.TICK_S),
                         store.flags(), store.hypotheses(), store.max_ts(),
-                        advice=store.advice(), decisions=store.decisions())
+                        advice=store.advice(current_only=False), decisions=store.decisions())
     finally:
         store.close()
     snap.node_status = node_status(G, snap)

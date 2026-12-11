@@ -7,6 +7,7 @@ never imports the simulator: it only ever sees Reading objects.
 import pytest
 
 from shared.messages import Reading
+from simulator.faults import Fault, FaultKind
 from simulator.plant import Plant
 from simulator.scenarios import SCENARIOS
 from twin.impact import Mode
@@ -25,7 +26,8 @@ def replay(G, scenario, duration, seed=1):
     While the link is down nothing is fed. When it comes back, the backlog arrives at once,
     as the store and forward would send it.
     """
-    plant, monitor = Plant(SCENARIOS[scenario], seed=seed), Monitor(G)
+    faults = SCENARIOS[scenario] if isinstance(scenario, str) else scenario
+    plant, monitor = Plant(faults, seed=seed), Monitor(G)
     events, backlog = [], []
     for t in range(duration):
         tick = plant.step(float(t))
@@ -69,13 +71,13 @@ def test_vendor_remote_access_shows_the_loop_pushing_the_wrong_way(G):
 
 
 def test_instrument_air_loss(G):
-    events = replay(G, "instrument_air_loss", 450)
+    events = replay(G, [Fault(FaultKind.AIR_LOSS, "Instrument_Air", 60)], 450)
     assert first(events, "hyp_open", "Instrument_Air", mode=Mode.LOST) is not None
     assert first(events, "flag_open", "BDV201", "blowdown") is not None
 
 
 def test_controller_offline_is_told_apart_from_link_loss(G):
-    events = replay(G, "dcs_separation_offline", 90)
+    events = replay(G, [Fault(FaultKind.OFFLINE, "DCS_Separation", 60)], 90)
     assert first(events, "hyp_open", "DCS_Separation", mode=Mode.DOWN) is not None
     assert first(events, "hyp_open", "Satellite_Link") is None
 

@@ -46,7 +46,7 @@ first; reload the page to see a new run).
 
 | Option | Meaning |
 | --- | --- |
-| `--scenario` | `normal`, `spoof_pt201`, `vendor_remote_access`, `instrument_air_loss`, `satellite_link_loss`, `it_ransomware`, `dcs_separation_offline` |
+| `--scenario` | `normal`, `spoof_pt201`, `vendor_remote_access`, `satellite_link_loss`, `it_ransomware` |
 | `--speed` | Simulated seconds per second. At 20 a 900 s run lasts 45 s; use 1 or 2 to watch it live |
 | `--duration` | Simulated seconds |
 | `--seed` | Fix the sensor noise, to repeat a run exactly |
